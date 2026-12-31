@@ -7,6 +7,8 @@ import classic_app
 import game_panel
 from legacy_ui import nav_glyph
 from qq_reactions import Choices
+from mock_ports import MockConsolePorts, SCENARIOS
+from panels import ArrowCombo, row
 
 
 class PreviewGames(game_panel.GamePanel):
@@ -19,8 +21,14 @@ classic_app.desktop_icon = lambda: nav_glyph("person")
 
 
 class PreviewWindow(classic_app.Window):
-    def __init__(self, *args):
-        super().__init__(*args)
+    def __init__(self, *args, ports=None):
+        self.mock_ports = ports if ports is not None else MockConsolePorts()
+        super().__init__(*args, ports=self.mock_ports)
+        self.preview_scenario = ArrowCombo()
+        for key, label in SCENARIOS:
+            self.preview_scenario.addItem(label, key)
+        self.preview_scenario.currentIndexChanged.connect(self._change_preview_scenario)
+        row(self.home_runtime_card, "离线预览场景", self.preview_scenario, None)
         self.setWindowTitle("芙宁娜控制台 · r3.15 离线预览 · 退出后清空")
         self.pet.setWindowTitle("静态外观示例")
         self.hint.setText("离线预览 · 可以试发一条消息。输入只在本次会话中使用。")
@@ -98,3 +106,8 @@ class PreviewWindow(classic_app.Window):
 
     def _test_reaction(self):
         self.reaction_state.setText("未连接模型，不会发送消息。")
+
+    def _change_preview_scenario(self, *_):
+        key = str(self.preview_scenario.currentData() or "normal")
+        self.mock_ports.scenario = key
+        self.runtime_detail.setText(f"离线预览场景已切换为「{self.preview_scenario.currentText()}」。所有首轮操作将按此场景返回模拟结果。")

@@ -83,7 +83,7 @@ class VoicePanel:
         self.voice_clock.setInterval(2000)
         self.voice_clock.timeout.connect(self.update_voice_display)
         self.voice_clock.start()
-        return [c, speaker, self.tts]
+        return [c, speaker, self._build_voice_catalog_card(), self.tts]
 
     def update_voice_display(self):
         selected = self.voice_pick.currentData()
