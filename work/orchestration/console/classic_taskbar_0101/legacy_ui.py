@@ -210,7 +210,48 @@ def _gamepad(p):
     p.drawEllipse(QPointF(41, 36), 2, 2)
     p.drawEllipse(QPointF(49, 28), 2, 2)
 
+def _icon_companion(p):
+    # Bell silhouette for companion & reminders
+    path = QPainterPath(QPointF(16, 42))
+    path.lineTo(19, 36)
+    path.lineTo(19, 27)
+    path.arcTo(QRectF(19, 14, 26, 26), 180, -180)
+    path.lineTo(45, 36)
+    path.lineTo(48, 42)
+    path.closeSubpath()
+    p.drawPath(path)
+    p.drawLine(QPointF(32, 10), QPointF(32, 14))
+    p.drawArc(QRectF(26, 42, 12, 10), 180 * 16, 180 * 16)
+
+
+def _icon_tasks(p):
+    # Shield + check for tasks & permissions
+    path = QPainterPath(QPointF(32, 10))
+    path.lineTo(50, 17)
+    path.lineTo(50, 32)
+    path.quadTo(50, 46, 32, 54)
+    path.quadTo(14, 46, 14, 32)
+    path.lineTo(14, 17)
+    path.closeSubpath()
+    p.drawPath(path)
+    p.drawPolyline([QPointF(23, 32), QPointF(30, 39), QPointF(42, 25)])
+
+
+def _icon_system(p):
+    # Activity pulse inside rounded frame for system & diagnostics
+    path = QPainterPath()
+    path.addRoundedRect(QRectF(10, 14, 44, 36), 8, 8)
+    p.drawPath(path)
+    p.drawPolyline([
+        QPointF(16, 34), QPointF(24, 34), QPointF(28, 23),
+        QPointF(35, 42), QPointF(40, 31), QPointF(48, 31),
+    ])
+
+
 _ICON_DRAW["games"] = _gamepad
+_ICON_DRAW["companion"] = _icon_companion
+_ICON_DRAW["tasks"] = _icon_tasks
+_ICON_DRAW["system"] = _icon_system
 
 def nav_glyph(name, size=48):
     """菜单图标：平时深灰，选中那项变成蓝的（#2f6fed）。
@@ -579,7 +620,8 @@ class Navigation(QListWidget):
         # Keep the nine familiar destinations. The former wake page now
         # opens speech input. Preserve extra destinations after those nine.
         order = ('home', 'mic', 'palette', 'speaker', 'chip', 'person',
-                 'shirt', 'bubble', 'keys', 'qq', 'games', 'about')
+                 'shirt', 'bubble', 'keys', 'qq', 'companion', 'tasks',
+                 'games', 'system', 'about')
         rank = {name: n for n, name in enumerate(order)}
         for page, (key, title) in sorted(enumerate(pages), key=lambda p: rank.get(p[1][0], len(order))):
             item = QListWidgetItem(nav_glyph(key, 48), '  ' + title, self)

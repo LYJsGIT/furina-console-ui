@@ -1,8 +1,8 @@
 # 芙宁娜桌宠控制台 · r3.15
 
-Windows 桌面控制台的 **PySide6 前端源码与离线预览**。可以浏览 12 个页面，修改布局和文案，验证交互。无需账号、API 密钥、显卡或语音模型。
+Windows 桌面控制台的 **PySide6 前端源码与离线预览**。可以浏览 15 个页面（保留原 12 页并新增陪伴与提醒、任务与权限、系统与诊断），修改布局和文案，验证交互。无需账号、API 密钥、显卡或语音模型。
 
-[查看 12 页界面](docs/screens.md) · [查看前端源码](work/orchestration/console/classic_taskbar_0101/) · [查看离线检查](preview_support/check_preview.py)
+[查看 15 页界面](docs/screens.md) · [r3.15 改动摘要与接口映射](docs/r3.15-handover-summary.md) · [查看前端源码](work/orchestration/console/classic_taskbar_0101/) · [查看离线检查](preview_support/check_preview.py)
 
 ![常规页，包含经典左侧导航、外观入口和对话编辑器](docs/screens/01-home.png)
 
@@ -46,7 +46,7 @@ Remove-Item Env:QT_SCALE_FACTOR
 .\.venv\Scripts\python.exe -B preview.py --gallery
 ```
 
-检查会点击全部 12 个导航项，核对 780×520 和 980×734 两种窗口尺寸，再验证草稿、独立保存角色资料、手记、换肤、外观恢复、QQ 设置、计划保存和退出。`--gallery` 会用示例数据重新生成 [界面截图](docs/screens/)，只截取离屏 Qt 窗口。
+检查会点击全部 15 个导航项（含新增 3 页及首轮 30 项离线模拟场景），核对 780×520 和 980×734 两种窗口尺寸，再验证草稿、独立保存角色资料、手记、换肤、外观恢复、QQ 设置、计划保存和退出。`--gallery` 会用示例数据重新生成 [界面截图](docs/screens/)，只截取离屏 Qt 窗口。
 
 ## 素材与依赖
 

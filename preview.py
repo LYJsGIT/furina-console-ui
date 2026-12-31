@@ -13,9 +13,9 @@ UI = CONSOLE / "classic_taskbar_0101"
 
 def main():
     parser = argparse.ArgumentParser(description="芙宁娜桌宠控制台 · 离线预览")
-    parser.add_argument("--check", action="store_true", help="离屏检查 12 页与基本交互")
+    parser.add_argument("--check", action="store_true", help="离屏检查 15 页与基本交互")
     parser.add_argument("--gallery", action="store_true", help="离屏生成 docs/screens 页面截图并检查")
-    parser.add_argument("--page", type=int, choices=range(1, 13), default=1,
+    parser.add_argument("--page", type=int, choices=range(1, 16), default=1,
                         help="按侧栏顺序打开指定页面，默认为第 1 页")
     args = parser.parse_args()
     checks = args.check or args.gallery

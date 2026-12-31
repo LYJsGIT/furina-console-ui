@@ -13,6 +13,8 @@ from PySide6.QtGui import QImage,QPixmap
 from preview_local_looks import reviewed,LocalLooks,LOCAL_PRESETS,SOURCE
 from appearance import Appearance
 from preview_signals import Event
+from console_ports import PortRunner, UnavailableConsolePorts
+from new_pages import ExtendedPages, _disabled_btn, _wrap_label
 
 ROOT=Path(__file__).resolve().parents[4]
 ICON = Path(__file__).with_name("furina.ico")
@@ -143,10 +145,12 @@ def skin_name(role):
     return SKIN_NAMES.get(role) or LOCAL_PRESETS.get(role, ("自定义皮肤",))[0]
 
 
-class Window(QMainWindow, Layout, Speech, VoicePanel, QQPanel):
-    def __init__(self, store, loop, looks, roles):
+class Window(QMainWindow, Layout, Speech, VoicePanel, QQPanel, ExtendedPages):
+    def __init__(self, store, loop, looks, roles, ports=None):
         super().__init__()
         self.store, self.loop, self.looks, self.roles = store, loop, looks, roles
+        self.ports = ports if ports is not None else UnavailableConsolePorts()
+        self.port_runner = PortRunner(self, self.loop)
         self.history = []
         self._reference_boundary=0
         self.busy = self.busy_kind = None
@@ -178,6 +182,10 @@ class Window(QMainWindow, Layout, Speech, VoicePanel, QQPanel):
         self.pet.menu.addAction("长期记忆", self.open_book)
         self.pet.menu.addAction("找回桌宠", self.restore)
         self.pet.menu.addAction("停止朗读", self._stop_reading)
+        self.pet.menu.addAction("陪伴与提醒", lambda: self.jump(12))
+        self.pet.menu.addAction("任务与权限", lambda: self.jump(13))
+        self.pet.menu.addAction("系统与诊断", lambda: self.jump(14))
+        self.pet.menu.addAction("全局急停", lambda: (self.jump(13), self._tasks_emergency(True)))
         self.pet.menu.addSeparator()
         self.pet.menu.addAction("全部退出", self.exit_all)
         self.tray = QSystemTrayIcon(self.windowIcon(), self)
@@ -188,7 +196,8 @@ class Window(QMainWindow, Layout, Speech, VoicePanel, QQPanel):
 
         # Page indices are part of the speech/hotkey and Connection interfaces.
         self.pages = [PAGES[i] for i in (0, 2, 6, 4, 5, 3)] + [
-            ("mic", "语音输入"), PAGES[7], PAGES[8], ("qq", "QQ 与通知"), ("about", "声明"), ("games", "游戏日常")]
+            ("mic", "语音输入"), PAGES[7], PAGES[8], ("qq", "QQ 与通知"), ("about", "声明"), ("games", "游戏日常"),
+            ("companion", "陪伴与提醒"), ("tasks", "任务与权限"), ("system", "系统与诊断")]
         central = QWidget()
         central.setObjectName("canvas")
         self.setCentralWidget(central)
@@ -211,7 +220,8 @@ class Window(QMainWindow, Layout, Speech, VoicePanel, QQPanel):
         self.memory_timer.setInterval(280)
         self.memory_timer.timeout.connect(self._preview_memory)
         self.edit.textChanged.connect(self.memory_timer.start)
-        pages.append([self.games])
+        pages.append([self.games, self._build_daily_handover_card()])
+        pages.extend([self.companion_page(), self.tasks_page(), self.system_page()])
         self._resolve_plan_shortcut()
         self.muted.toggled.connect(self.update_read_status)
         self.autoread.toggled.connect(self.update_read_status)
@@ -459,7 +469,8 @@ class Window(QMainWindow, Layout, Speech, VoicePanel, QQPanel):
         self.qq_home.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
         line.addWidget(self.qq_home, 1)
         line.addWidget(button("QQ 与通知", lambda: self.nav.setCurrentRow(9)))
-        return [strip, chat, options]
+        self.home_runtime_card = self._build_home_runtime_card()
+        return [strip, chat, options, self.home_runtime_card]
 
     def update_read_status(self,*_):
         if not hasattr(self,'autoread'):return
@@ -509,6 +520,7 @@ class Window(QMainWindow, Layout, Speech, VoicePanel, QQPanel):
         self.locked.setChecked(self.pet.locked)
         self.locked.toggled.connect(self.lock)
         row(a, self.pinned, self.locked, None, button("找回桌宠", self.restore, "primary"))
+        row(a, _disabled_btn("屏幕内随机移动（后续）", "pet.move 属于后续轮次，锁定位置时禁用且不会移出可用屏幕。"), None)
         return [c, a]
 
     def _check_preference(self, control, key, value, status):
@@ -646,7 +658,7 @@ class Window(QMainWindow, Layout, Speech, VoicePanel, QQPanel):
         c.box.addWidget(self.skins)
         self.skin_state = message()
         c.box.addWidget(self.skin_state)
-        return [c]
+        return [c, self._build_preset_card()]
 
     def switch(self, role):
         current = self.store.data["skin"]
@@ -957,7 +969,8 @@ class Window(QMainWindow, Layout, Speech, VoicePanel, QQPanel):
         sound.box.addWidget(self.cue_status)
         service = Card("本机识别", "共用 CapsWriter 并修正专名。识别失败时，请检查本机 127.0.0.1 的 6016 服务。Caps Lock 仍用于原来的听写。")
         service.box.addWidget(message("录音只交给本机识别。转写文字按当前桌面对话设置发送，按「长期记忆」中选定的范围参考资料。"))
-        return [c, sound, service]
+        diag_card, wake_card = self._build_speech_diag_card()
+        return [c, sound, service, diag_card, wake_card]
 
     def bubble_page(self):
         c = Card("回复气泡", "有新回复时在桌宠旁显示简短文字。完整内容可回到常规页查看。")
@@ -970,7 +983,11 @@ class Window(QMainWindow, Layout, Speech, VoicePanel, QQPanel):
         c.box.addWidget(self.seconds)
         self.bubble_state = message()
         row(c, button("预览气泡", self._preview_bubble, "primary"), None, self.bubble_state)
-        return [c]
+        scenes = Card("六项场景气泡与点击反馈（后续接入）", "总开关加已唤醒、聆听、思考、回复、点击五项分开配置；预览不改正式设置、不写记忆。")
+        row(scenes, Tick("已唤醒"), Tick("聆听"), Tick("思考"), None)
+        row(scenes, Tick("回复"), Tick("点击反馈"), None)
+        row(scenes, _disabled_btn("按场景预览气泡（后续）", "bubble.preview 属于后续轮次，状态结束或异常后回到待机。"), None)
+        return [c, scenes]
 
     def _duration(self, value):
         try:
@@ -1033,7 +1050,14 @@ class Window(QMainWindow, Layout, Speech, VoicePanel, QQPanel):
         self.key_info = message()
         row(extra, self.key_info, None, button("保存快捷键", self.save_keys, "primary"))
         self.save_keys(False)
-        return [c, extra]
+        all14 = Card("14 项动作标识与冲突检测（后续接入）", "保留原有动作标识与键位，不占用 Caps Lock；清空与还原默认只改草稿，先检测冲突再应用。")
+        all14.box.addWidget(_wrap_label("动作标识：speak · send · wake · hide_box · clear_text · quiet · mic · lock · show · console · quit · move · pin · mute_all"))
+        row(all14,
+            _disabled_btn("检测 14 项冲突（后续）", "hotkeys.validate 属于后续轮次，失败保留原绑定。"),
+            _disabled_btn("还原默认草稿（后续）", "hotkeys.reset 仅修改草稿，需二次确认应用。"),
+            _disabled_btn("清空草稿（后续）", "hotkeys.clear 仅清空草稿并提示受影响动作。"),
+            None)
+        return [c, extra, all14]
 
     def _resolve_plan_shortcut(self):
         if hasattr(self,'games'):
@@ -1090,7 +1114,9 @@ class Window(QMainWindow, Layout, Speech, VoicePanel, QQPanel):
             grid.addWidget(QLabel(lib), i, 0)
             grid.addWidget(message(desc), i, 1)
         sources.box.addLayout(grid)
-        return [version, changes, sources]
+        notices = Card("本地声明与资源署名（离线只读）", "无后台与断网时仍可查阅。作者新稿未提供时标为「待提供」，不复制旧程序声明。")
+        notices.box.addWidget(_wrap_label("作者确认新稿：待提供 · 版本历史与许可全文入口：待接入 notices.read 本地清单。"))
+        return [version, changes, sources, notices]
 
     def eventFilter(self, obj, event):
         return Speech.eventFilter(self, obj, event)
@@ -1315,6 +1341,7 @@ class Window(QMainWindow, Layout, Speech, VoicePanel, QQPanel):
         self._closing_app = True
         self.on_channel_change()
         self.shutdown = True
+        self.port_runner.cancel_all()
         self.memory_timer.stop()
         self.voice_clock.stop()
         self.stop_resource_watch()

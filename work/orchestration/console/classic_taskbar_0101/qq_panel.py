@@ -142,7 +142,7 @@ class QQPanel(SocialPanel, ReactionPanel):
         self.qq_refs.toggled.connect(self._choice_changed)
         self._qq_options()
         self._qq_refresh()
-        return [link, listen, social, stickers, send]
+        return [link, self._build_qq_handover_card(), listen, social, stickers, send]
 
     def _load_resume(self):
         self._resume_expected = None
