@@ -303,6 +303,11 @@ QFrame#footer { border:0; background:transparent; }
 QLabel#foot { font-size:11px; color:#69717b; }
 QScrollArea#page { border:0; background:transparent; }
 QLabel#title { font-size:21px; font-weight:600; color:#162f55; }
+QFrame#groupTabs { background:transparent; border:0; border-bottom:1px solid #dbe4f2; }
+QPushButton#groupTab { background:transparent; color:#506582; border:0; border-bottom:2px solid transparent;
+    border-radius:0; padding:5px 12px 7px 12px; font-size:13px; font-weight:500; min-height:26px; }
+QPushButton#groupTab:hover { color:#245bdb; }
+QPushButton#groupTab[active="true"] { color:#245bdb; font-weight:600; border-bottom:2px solid #245bdb; }
 QFrame#card { background:#ffffff; border:1px solid #e2eaf6; border-radius:15px; }
 QLabel#h { font-size:15px; font-weight:600; color:#172f53; }
 QLabel#hint, QLabel#msg, QLabel#val { color:#506582; font-size:12px; }
@@ -602,8 +607,46 @@ PAGES = (('home', '常规'),
          ('bubble', '气泡'),
          ('keys', '快捷键'))
 
+NAV_GROUPS = (
+    ("home", "常规", "home", (("home", "常规"),)),
+    ("look", "外观与交互", "palette", (
+        ("palette", "外观"),
+        ("shirt", "皮肤与预设"),
+        ("bubble", "气泡"),
+        ("keys", "快捷键"),
+    )),
+    ("audio", "语音与收音", "speaker", (
+        ("mic", "语音输入"),
+        ("speaker", "语音播报"),
+    )),
+    ("ai", "模型与角色", "chip", (
+        ("chip", "模型配置"),
+        ("person", "角色与记忆"),
+    )),
+    ("social", "QQ 与陪伴", "companion", (
+        ("qq", "QQ 与通知"),
+        ("companion", "陪伴与提醒"),
+    )),
+    ("work", "任务与日常", "tasks", (
+        ("tasks", "任务与权限"),
+        ("games", "游戏日常"),
+    )),
+    ("sys", "系统与关于", "system", (
+        ("system", "系统与诊断"),
+        ("about", "关于"),
+    )),
+)
+
+
+def find_nav_group(page_key):
+    for grp in NAV_GROUPS:
+        if any(k == page_key for k, _ in grp[3]):
+            return grp
+    return None
+
+
 class Navigation(QListWidget):
-    """The old display order is independent of the stable page numbers."""
+    """7-group sidebar navigation preserving stable page indices 0..14."""
     pageChanged = Signal(int)
     PAGE_ROLE = Qt.UserRole + 1
 
@@ -617,37 +660,67 @@ class Navigation(QListWidget):
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self.setIconSize(QSize(24, 24))
         self.links = [None] * len(pages)
-        # Keep the nine familiar destinations. The former wake page now
-        # opens speech input. Preserve extra destinations after those nine.
-        order = ('home', 'mic', 'palette', 'speaker', 'chip', 'person',
-                 'shirt', 'bubble', 'keys', 'qq', 'companion', 'tasks',
-                 'games', 'system', 'about')
-        rank = {name: n for n, name in enumerate(order)}
-        for page, (key, title) in sorted(enumerate(pages), key=lambda p: rank.get(p[1][0], len(order))):
+        self._page_to_group = {}
+        self._group_last_page = {}
+        self._current_page = 0
+
+        key_to_page = {key: idx for idx, (key, _title) in enumerate(pages)}
+        grouped = set()
+        for gid, gtitle, gicon, subpages in NAV_GROUPS:
+            resolved = [(k, lbl, key_to_page[k]) for k, lbl in subpages if k in key_to_page]
+            if not resolved:
+                continue
+            item = QListWidgetItem(nav_glyph(gicon, 48), '  ' + gtitle, self)
+            item.setData(Qt.AccessibleTextRole, gtitle)
+            item.setData(Qt.UserRole, gid)
+            item.setData(self.PAGE_ROLE, resolved[0][2])
+            item.setSizeHint(QSize(0, 42))
+            self._group_last_page[gid] = resolved[0][2]
+            for _k, _lbl, page in resolved:
+                self.links[page] = item
+                self._page_to_group[page] = gid
+                grouped.add(page)
+
+        for page, (key, title) in enumerate(pages):
+            if page in grouped:
+                continue
             item = QListWidgetItem(nav_glyph(key, 48), '  ' + title, self)
             item.setData(Qt.AccessibleTextRole, title)
             item.setData(Qt.UserRole, key)
             item.setData(self.PAGE_ROLE, page)
             item.setSizeHint(QSize(0, 42))
             self.links[page] = item
+            self._page_to_group[page] = key
+            self._group_last_page[key] = page
+
         self.currentItemChanged.connect(self._index_changed)
         self.setCurrentRow(0)
 
     def _index_changed(self, item, previous):
         if item is not None and item.data(self.PAGE_ROLE) is not None:
-            self.pageChanged.emit(item.data(self.PAGE_ROLE))
+            gid = item.data(Qt.UserRole)
+            page = self._group_last_page.get(gid, item.data(self.PAGE_ROLE))
+            self._current_page = page
+            self.pageChanged.emit(page)
         elif previous is not None:
             with QSignalBlocker(self):
                 self.setCurrentItem(previous)
 
     def currentRow(self):
-        item = self.currentItem()
-        return -1 if item is None else item.data(self.PAGE_ROLE)
+        return self._current_page
 
     def setCurrentRow(self, row, *flags):
-        if 0 <= row < len(self.links):
-            self.setCurrentItem(self.links[row], *flags)
-            self.scrollToItem(self.links[row], QAbstractItemView.EnsureVisible)
+        if 0 <= row < len(self.links) and self.links[row] is not None:
+            gid = self._page_to_group.get(row)
+            if gid is not None:
+                self._group_last_page[gid] = row
+            prev = self._current_page
+            self._current_page = row
+            with QSignalBlocker(self):
+                self.setCurrentItem(self.links[row], *flags)
+                self.scrollToItem(self.links[row], QAbstractItemView.EnsureVisible)
+            if row != prev:
+                self.pageChanged.emit(row)
 
 
 class SectionStack(QWidget):
@@ -741,10 +814,32 @@ class Layout:
         content = QVBoxLayout(inner)
         content.setContentsMargins(20, 17, 20, 16)
         content.setSpacing(13)
+        grp = find_nav_group(key)
+        holder.group_tab_buttons = {}
         if key != "home":
-            heading = QLabel(title)
+            heading = QLabel(grp[1] if grp else title)
             heading.setObjectName("title")
             content.addWidget(heading)
+            if grp and len(grp[3]) > 1:
+                key_to_page = {k: idx for idx, (k, _t) in enumerate(self.pages)}
+                tab_bar = QFrame()
+                tab_bar.setObjectName("groupTabs")
+                tab_lay = QHBoxLayout(tab_bar)
+                tab_lay.setContentsMargins(0, 0, 0, 0)
+                tab_lay.setSpacing(4)
+                for sub_key, sub_label in grp[3]:
+                    if sub_key not in key_to_page:
+                        continue
+                    target_idx = key_to_page[sub_key]
+                    btn = QPushButton(sub_label)
+                    btn.setObjectName("groupTab")
+                    btn.setCursor(Qt.PointingHandCursor)
+                    btn.setProperty("active", sub_key == key)
+                    btn.clicked.connect(lambda _=False, idx=target_idx: self.nav.setCurrentRow(idx))
+                    tab_lay.addWidget(btn)
+                    holder.group_tab_buttons[sub_key] = btn
+                tab_lay.addStretch(1)
+                content.addWidget(tab_bar)
         for card in cards:
             content.addWidget(card, 1 if getattr(self, "chat_card", None) is card else 0)
         if key != "home":
