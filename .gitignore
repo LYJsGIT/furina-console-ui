@@ -1,0 +1,27 @@
+# Only source, documentation and the explicitly generated gallery belong here.
+*
+!*/
+!*.py
+!*.pyw
+!*.cs
+!*.md
+!requirements.txt
+!.gitignore
+!.gitattributes
+!docs/screens/*.png
+.git/
+.venv/
+venv/
+__pycache__/
+build/
+dist/
+evidence/
+config/
+data/
+logs/
+secrets/
+.env*
+settings.*
+credentials.*
+*/private/
+*local_settings.py
