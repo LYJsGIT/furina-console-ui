@@ -51,21 +51,29 @@ def verify(app, w, gallery):
 
     sys.excepthook = capture
     try:
-        expected_groups = ("home", "look", "audio", "ai", "social", "work", "sys")
-        assert w.nav.count() == len(expected_groups) == 7
-        assert w.stack.count() == len(PAGES) == 15
-        assert w.nav.item(w.nav.count() - 1).data(Qt.UserRole) == "sys"
+        page_items = w.nav.page_items()
+        assert len(page_items) == w.stack.count() == len(PAGES) == 15
+        assert page_items[-1].data(Qt.UserRole) == "about"
         assert not w._qq_active and not w.pet.movie and not w.tray.isVisible()
         assert not w.chat_api.key.isEnabled() and not w.tts.key.isEnabled()
+        # Verify sidebar search filter works and restores all 15 items cleanly
+        w.nav_search.setText("急停")
+        tick()
+        visible_keys = [it.data(Qt.UserRole) for it in w.nav.page_items() if not it.isHidden()]
+        assert "tasks" in visible_keys and "bubble" not in visible_keys, visible_keys
+        w.nav_search.clear()
+        tick()
+        assert all(not it.isHidden() for it in w.nav.page_items())
         if gallery:
             gallery.mkdir(parents=True, exist_ok=True)
         for width, height in ((780, 520), (980, 734)):
             w.resize(width, height)
             tick()
             assert w.size() == QSize(width, height)
-            for grp_idx, gid in enumerate(expected_groups):
-                item = w.nav.item(grp_idx)
-                assert item.data(Qt.UserRole) == gid
+            for row_idx, (name, page) in enumerate(PAGES):
+                item = w.nav.links[page]
+                assert item is not None and item.data(Qt.UserRole) == name
+                assert item.data(w.nav.PAGE_ROLE) == page
                 assert not item.icon().isNull()
                 w.nav.scrollToItem(item, QAbstractItemView.EnsureVisible)
                 tick()
@@ -73,20 +81,6 @@ def verify(app, w, gallery):
                 assert w.nav.viewport().rect().contains(center)
                 QTest.mouseClick(w.nav.viewport(), Qt.LeftButton, Qt.NoModifier, center)
                 tick()
-                assert w.stack.currentIndex() == w.nav.currentRow()
-            for row_idx, (name, page) in enumerate(PAGES):
-                group_item = w.nav.links[page]
-                assert group_item is not None
-                w.nav.scrollToItem(group_item, QAbstractItemView.EnsureVisible)
-                tick()
-                center = w.nav.visualItemRect(group_item).center()
-                QTest.mouseClick(w.nav.viewport(), Qt.LeftButton, Qt.NoModifier, center)
-                tick()
-                cur_widget = w.stack.currentWidget()
-                tabs = getattr(cur_widget, "group_tab_buttons", {})
-                if name in tabs and w.stack.currentIndex() != page:
-                    QTest.mouseClick(tabs[name], Qt.LeftButton)
-                    tick()
                 assert w.stack.currentIndex() == w.nav.currentRow() == page, (name, page, w.stack.currentIndex())
                 hbar = w.stack.currentWidget().sc.horizontalScrollBar().maximum()
                 assert hbar == 0, (name, width, height, hbar)
@@ -94,7 +88,7 @@ def verify(app, w, gallery):
                     w.stack.currentWidget().sc.verticalScrollBar().setValue(0)
                     tick()
                     assert w.grab().save(str(gallery / f"{row_idx+1:02d}-{name}.png"))
-            print(f"PASS 7 groups / 15 pages @ {width}x{height}")
+            print(f"PASS categorized 15-page nav + search @ {width}x{height}")
 
         # --- Original 12-page regression checks ---
         w.goto_chat()

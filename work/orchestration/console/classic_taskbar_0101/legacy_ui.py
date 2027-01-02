@@ -340,12 +340,24 @@ QFrame#side {
 }
 QLabel#brand { font-size:16px; font-weight:700; color:#ffffff; }
 QLabel#brandsub { font-size:11px; color:#95b6e8; }
-QListWidget#nav { background:transparent; border:0; outline:0; font-size:13px; }
-QListWidget#nav::item {
-    height:42px; border-radius:11px; margin:2px 11px;
-    padding-left:12px; color:#bdd2f2; border:1px solid transparent;
+QLineEdit#navSearch {
+    background:rgba(255,255,255,0.08); color:#eef5ff;
+    border:1px solid rgba(180,208,255,0.18); border-radius:9px;
+    min-height:30px; padding:0 9px; font-size:12px;
 }
-QListWidget#nav::item:hover:!selected {
+QLineEdit#navSearch:focus {
+    background:rgba(255,255,255,0.13); border-color:#5f9bff; color:#ffffff;
+}
+QListWidget#nav { background:transparent; border:0; outline:0; font-size:12.5px; }
+QListWidget#nav::item {
+    height:31px; border-radius:9px; margin:1px 10px;
+    padding-left:10px; color:#c4d8f5; border:1px solid transparent;
+}
+QListWidget#nav::item:disabled {
+    height:20px; margin:6px 10px 1px 10px; padding-left:10px;
+    color:#7d9bc9; background:transparent; border:0; font-size:11px; font-weight:600;
+}
+QListWidget#nav::item:hover:!selected:!disabled {
     background:rgba(255,255,255,0.08); color:#ffffff;
 }
 QListWidget#nav::item:selected {
@@ -731,34 +743,48 @@ PAGES = (('home', '常规'),
          ('keys', '快捷键'))
 
 NAV_GROUPS = (
-    ("home", "常规", "home", (("home", "常规"),)),
+    ("home", "", "home", (("home", "常规"),)),
     ("look", "外观与交互", "palette", (
         ("palette", "外观"),
-        ("shirt", "皮肤与预设"),
+        ("shirt", "皮肤"),
         ("bubble", "气泡"),
         ("keys", "快捷键"),
     )),
-    ("audio", "语音与收音", "speaker", (
+    ("audio_ai", "语音与模型", "speaker", (
         ("mic", "语音输入"),
-        ("speaker", "语音播报"),
-    )),
-    ("ai", "模型与角色", "chip", (
-        ("chip", "模型配置"),
+        ("speaker", "语音"),
+        ("chip", "模型"),
         ("person", "角色与记忆"),
     )),
-    ("social", "QQ 与陪伴", "companion", (
+    ("social_work", "陪伴与任务", "companion", (
         ("qq", "QQ 与通知"),
         ("companion", "陪伴与提醒"),
-    )),
-    ("work", "任务与日常", "tasks", (
         ("tasks", "任务与权限"),
         ("games", "游戏日常"),
     )),
-    ("sys", "系统与关于", "system", (
+    ("sys", "系统", "system", (
         ("system", "系统与诊断"),
-        ("about", "关于"),
+        ("about", "声明"),
     )),
 )
+
+NAV_KEYWORDS = {
+    "home": "常规 首页 对话 桌宠 状态 服务 独立运行 场景 home chat",
+    "palette": "外观 大小 不透明度 透明度 置顶 锁定 位置 palette",
+    "shirt": "皮肤 换肤 预设 角色包 音色包 外观 skin preset shirt",
+    "bubble": "气泡 回复气泡 停留时间 预览 bubble",
+    "keys": "快捷键 热键 按键 说话 录音 键盘 keys hotkey",
+    "mic": "语音输入 麦克风 收音 识别 试录 stt mic",
+    "speaker": "语音 播报 朗读 音量 音色 静音 扬声器 tts speaker voice",
+    "chip": "模型 接口 api key 对话模型 地址 model chip",
+    "person": "角色与记忆 人设 背景 长期记忆 手记 记忆本 persona memory",
+    "qq": "qq 通知 私聊 群聊 表情 回复规则 桥接",
+    "companion": "陪伴与提醒 主动陪伴 屏幕 提醒 日程 闹钟 安静时段 companion reminder",
+    "tasks": "任务与权限 急停 全局急停 助手 授权 审批 队列 草稿 dsh codex tasks",
+    "games": "游戏日常 原神 崩铁 绝区零 每日 提醒 抓取 体力 games daily",
+    "system": "系统与诊断 更新 回滚 日志 诊断 排障 迁移 支持包 system",
+    "about": "声明 关于 版本 开源 许可 隐私 about",
+}
 
 
 def find_nav_group(page_key):
@@ -769,9 +795,11 @@ def find_nav_group(page_key):
 
 
 class Navigation(QListWidget):
-    """7-group sidebar navigation preserving stable page indices 0..14."""
+    """Categorized 15-page sidebar with section headers, keyword filter, and stable indices 0..14."""
     pageChanged = Signal(int)
     PAGE_ROLE = Qt.UserRole + 1
+    HEADER_ROLE = Qt.UserRole + 2
+    SEARCH_ROLE = Qt.UserRole + 3
 
     def __init__(self, pages):
         super().__init__()
@@ -781,48 +809,67 @@ class Navigation(QListWidget):
         self.setVerticalScrollMode(QAbstractItemView.ScrollPerPixel)
         self.setVerticalScrollBarPolicy(Qt.ScrollBarAsNeeded)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-        self.setIconSize(QSize(24, 24))
+        self.setIconSize(QSize(18, 18))
         self.links = [None] * len(pages)
-        self._page_to_group = {}
-        self._group_last_page = {}
+        self._headers = []
         self._current_page = 0
 
         key_to_page = {key: idx for idx, (key, _title) in enumerate(pages)}
-        grouped = set()
-        for gid, gtitle, gicon, subpages in NAV_GROUPS:
+        placed = set()
+        for gid, gtitle, _gicon, subpages in NAV_GROUPS:
             resolved = [(k, lbl, key_to_page[k]) for k, lbl in subpages if k in key_to_page]
             if not resolved:
                 continue
-            item = QListWidgetItem(nav_glyph(gicon, 48, dark=True), '  ' + gtitle, self)
-            item.setData(Qt.AccessibleTextRole, gtitle)
-            item.setData(Qt.UserRole, gid)
-            item.setData(self.PAGE_ROLE, resolved[0][2])
-            item.setSizeHint(QSize(0, 42))
-            self._group_last_page[gid] = resolved[0][2]
-            for _k, _lbl, page in resolved:
+            header_item = None
+            if gtitle:
+                header_item = QListWidgetItem(gtitle, self)
+                header_item.setFlags(Qt.NoItemFlags)
+                header_item.setData(self.HEADER_ROLE, gid)
+                header_item.setSizeHint(QSize(0, 22))
+            group_items = []
+            for key, label, page in resolved:
+                item = QListWidgetItem(nav_glyph(key, 40, dark=True), '  ' + label, self)
+                item.setData(Qt.AccessibleTextRole, label)
+                item.setData(Qt.UserRole, key)
+                item.setData(self.PAGE_ROLE, page)
+                item.setData(self.SEARCH_ROLE, (label + " " + gtitle + " " + NAV_KEYWORDS.get(key, "")).lower())
+                item.setSizeHint(QSize(0, 32))
                 self.links[page] = item
-                self._page_to_group[page] = gid
-                grouped.add(page)
+                group_items.append(item)
+                placed.add(page)
+            if header_item is not None:
+                self._headers.append((header_item, group_items))
 
         for page, (key, title) in enumerate(pages):
-            if page in grouped:
+            if page in placed:
                 continue
-            item = QListWidgetItem(nav_glyph(key, 48, dark=True), '  ' + title, self)
+            item = QListWidgetItem(nav_glyph(key, 40, dark=True), '  ' + title, self)
             item.setData(Qt.AccessibleTextRole, title)
             item.setData(Qt.UserRole, key)
             item.setData(self.PAGE_ROLE, page)
-            item.setSizeHint(QSize(0, 42))
+            item.setData(self.SEARCH_ROLE, (title + " " + key).lower())
+            item.setSizeHint(QSize(0, 32))
             self.links[page] = item
-            self._page_to_group[page] = key
-            self._group_last_page[key] = page
 
         self.currentItemChanged.connect(self._index_changed)
         self.setCurrentRow(0)
 
+    def page_items(self):
+        return [self.item(i) for i in range(self.count()) if self.item(i).data(self.PAGE_ROLE) is not None]
+
+    def filter_items(self, text):
+        q = (text or "").strip().lower()
+        tokens = [t for t in q.split() if t]
+        for item in self.page_items():
+            hay = item.data(self.SEARCH_ROLE) or ""
+            matched = all(t in hay for t in tokens) if tokens else True
+            item.setHidden(not matched)
+        for header_item, children in self._headers:
+            header_item.setHidden(all(c.isHidden() for c in children))
+
     def _index_changed(self, item, previous):
         if item is not None and item.data(self.PAGE_ROLE) is not None:
-            gid = item.data(Qt.UserRole)
-            page = self._group_last_page.get(gid, item.data(self.PAGE_ROLE))
+            page = item.data(self.PAGE_ROLE)
             self._current_page = page
             self.pageChanged.emit(page)
         elif previous is not None:
@@ -834,9 +881,6 @@ class Navigation(QListWidget):
 
     def setCurrentRow(self, row, *flags):
         if 0 <= row < len(self.links) and self.links[row] is not None:
-            gid = self._page_to_group.get(row)
-            if gid is not None:
-                self._group_last_page[gid] = row
             prev = self._current_page
             self._current_page = row
             with QSignalBlocker(self):
@@ -886,7 +930,7 @@ class Layout:
         side.setObjectName('side')
         side.setFixedWidth(216)
         lay = QVBoxLayout(side)
-        lay.setContentsMargins(0, 24, 0, 16)
+        lay.setContentsMargins(0, 16, 0, 12)
         lay.setSpacing(0)
 
         head = QHBoxLayout()
@@ -907,9 +951,20 @@ class Layout:
         head.addLayout(col)
         head.addStretch(1)
         lay.addLayout(head)
-        lay.addSpacing(22)
+        lay.addSpacing(12)
+
+        search_wrap = QHBoxLayout()
+        search_wrap.setContentsMargins(12, 0, 12, 0)
+        self.nav_search = QLineEdit()
+        self.nav_search.setObjectName("navSearch")
+        self.nav_search.setPlaceholderText("搜索功能，如 气泡 / 急停 / 记忆...")
+        self.nav_search.setClearButtonEnabled(True)
+        search_wrap.addWidget(self.nav_search)
+        lay.addLayout(search_wrap)
+        lay.addSpacing(8)
 
         self.nav = Navigation(self.pages)
+        self.nav_search.textChanged.connect(self.nav.filter_items)
         lay.addWidget(self.nav, 1)
 
         footer = QFrame()
@@ -944,7 +999,7 @@ class Layout:
         grp = find_nav_group(key)
         holder.group_tab_buttons = {}
         if key != "home":
-            heading = QLabel(grp[1] if grp else title)
+            heading = QLabel(title)
             heading.setObjectName("title")
             content.addWidget(heading)
             if grp and len(grp[3]) > 1:
