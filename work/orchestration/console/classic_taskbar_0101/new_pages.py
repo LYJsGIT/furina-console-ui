@@ -9,7 +9,7 @@ from __future__ import annotations
 from PySide6.QtCore import Qt, QSignalBlocker
 from PySide6.QtWidgets import (
     QApplication,
-    QGridLayout,
+    QFrame, QGridLayout,
     QHBoxLayout,
     QLabel,
     QLineEdit,
@@ -92,22 +92,24 @@ class ExtendedPages:
         )
         for idx, (key, title, target_page) in enumerate(svc_meta):
             r, c = divmod(idx, 2)
+            tile = QFrame()
+            tile.setObjectName("serviceTile")
             lbl = QLabel(title)
-            lbl.setObjectName("sub")
+            lbl.setObjectName("label")
             b = QLabel()
             badge(b, "idle", "未知")
             jump_btn = button("设置", lambda p=target_page: self.jump(p), "ghost")
             jump_btn.setToolTip(f"跳转到「{title}」对应设置页")
             self.svc_badges[key] = b
             self.svc_jumps[key] = jump_btn
-            cell = QHBoxLayout()
-            cell.setContentsMargins(0, 0, 0, 0)
+            cell = QHBoxLayout(tile)
+            cell.setContentsMargins(10, 6, 8, 6)
             cell.setSpacing(6)
             cell.addWidget(lbl)
             cell.addWidget(b)
-            cell.addWidget(jump_btn)
             cell.addStretch(1)
-            grid.addLayout(cell, r, c)
+            cell.addWidget(jump_btn)
+            grid.addWidget(tile, r, c)
         card.box.addLayout(grid)
 
         # Lifecycle buttons (separate hide / close panel / start pet / stop pet)

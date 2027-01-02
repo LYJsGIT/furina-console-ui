@@ -371,7 +371,8 @@ class Window(QMainWindow, Layout, Speech, VoicePanel, QQPanel, ExtendedPages):
 
     def home(self):
         strip = Card()
-        strip.box.setContentsMargins(13, 11, 13, 11)
+        strip.setObjectName("heroCard")
+        strip.box.setContentsMargins(15, 13, 15, 13)
         self.thumb = QLabel()
         self.thumb.setFixedSize(42, 48)
         self.thumb.setAlignment(Qt.AlignCenter)
